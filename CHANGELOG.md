@@ -1,5 +1,16 @@
 # Changelog
 
+## 5.0.1 (2026-12-05)
+
+### Bug Fixes
+
+- **deps:** update dependency trivy to v0.77.0 (#448) ([ca4807c](https://github.com/loopingz/rules_k8s_cd/commit/ca4807c949c5deacc33cea12ee81673fdc8049ec))
+
+### Other
+
+- **deps:** update nginx docker digest to 6a3df73 (#446) ([059adcd](https://github.com/loopingz/rules_k8s_cd/commit/059adcd5ebb6c6a84d6b483292ec497542b79ff6))
+- **deps:** update kubectl (#447) ([a9d7519](https://github.com/loopingz/rules_k8s_cd/commit/a9d7519c4b96d78b84802ed24ee3d788df343a88))
+
 ## 5.0.0 (2026-11-24)
 
 ### Breaking Changes
