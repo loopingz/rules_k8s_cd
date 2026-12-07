@@ -51,6 +51,11 @@ bzl_library(
 )
 
 bzl_library(
+    name = "vuln",
+    srcs = ["vuln.bzl"],
+)
+
+bzl_library(
     name = "oci",
     srcs = ["oci.bzl"],
     deps = [

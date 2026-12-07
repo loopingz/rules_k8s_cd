@@ -12,6 +12,8 @@ go_library(
     visibility = ["//go/vuln_policy:__subpackages__"],
 )
 
+exports_files(["testdata/trivy_vulns.json"])
+
 filegroup(
     name = "testdata",
     srcs = glob(["testdata/**"]),

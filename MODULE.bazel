@@ -46,7 +46,7 @@ oci.pull(
     image = "docker.io/library/nginx",
     platforms = ["linux/amd64"],
 )
-use_repo(oci, "oci_crane_toolchains")
+use_repo(oci, "nginx", "nginx_linux_amd64")
 
 # Make jq_toolchains visible so oci_push_info can reference exec-platform-resolved jq
 bazel_lib = use_extension("@aspect_bazel_lib//lib:extensions.bzl", "toolchains")

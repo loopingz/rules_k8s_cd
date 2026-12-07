@@ -31,6 +31,13 @@ stardoc(
 )
 
 stardoc(
+    name = "vuln_doc",
+    out = "vuln.md",
+    input = "//lib:vuln.bzl",
+    deps = ["//lib:vuln"],
+)
+
+stardoc(
     name = "dive_doc",
     out = "dive.md",
     input = "//lib:dive.bzl",
