@@ -1,5 +1,7 @@
 """Rule that scans OCI image tarballs with Trivy and/or Grype and gates on a vulnerability policy."""
 
+load("@bazel_skylib//lib:shell.bzl", "shell")
+
 _SCANNERS = ["trivy", "grype"]
 
 def vuln_test_tags(scanners, trivy_db, grype_db, tags):
@@ -75,8 +77,8 @@ def _vuln_test_impl(ctx):
             fail("vuln_test: trivy_db %s has no java-db/metadata.json; trivy needs the Java DB even with --skip-java-db-update (set java_digest in vuln_db.trivy)" % ctx.attr.trivy_db.label)
         lines += [
             "mkdir -p \"$TEST_TMPDIR/trivy-cache\"",
-            "ln -sfn \"$PWD/%s\" \"$TEST_TMPDIR/trivy-cache/db\"" % db_dir,
-            "ln -sfn \"$PWD/%s\" \"$TEST_TMPDIR/trivy-cache/java-db\"" % java_dir,
+            "ln -sfn \"$PWD/\"%s \"$TEST_TMPDIR/trivy-cache/db\"" % shell.quote(db_dir),
+            "ln -sfn \"$PWD/\"%s \"$TEST_TMPDIR/trivy-cache/java-db\"" % shell.quote(java_dir),
         ]
         trivy_flags += " --skip-db-update --skip-java-db-update --offline-scan --skip-version-check"
 
@@ -86,34 +88,34 @@ def _vuln_test_impl(ctx):
         archives = [f for f in ctx.files.grype_db if f.basename.endswith(".tar.zst")]
         cache_root = _db_dir(ctx.files.grype_db, "6", "import.json", None)
         if cache_root and _db_dir(ctx.files.grype_db, "6", "vulnerability.db", None):
-            grype_env = "GRYPE_DB_CACHE_DIR=\"$PWD/%s\"" % cache_root.rpartition("/")[0]
+            grype_env = "GRYPE_DB_CACHE_DIR=\"$PWD/\"%s" % shell.quote(cache_root.rpartition("/")[0])
         elif len(archives) == 1:
-            lines.append("%s %s run %s db import %s" % (grype_env, offline_env, grype.short_path, archives[0].short_path))
+            lines.append("%s %s run %s db import %s" % (grype_env, offline_env, shell.quote(grype.short_path), shell.quote(archives[0].short_path)))
         else:
             fail("vuln_test: grype_db %s must hold exactly one .tar.zst DB archive or a 6/vulnerability.db + 6/import.json cache dir" % ctx.attr.grype_db.label)
         grype_env += " " + offline_env
 
-    eval_args = ["--policy", ctx.file.policy.short_path]
+    eval_args = ["--policy", shell.quote(ctx.file.policy.short_path)]
     for i, src in enumerate(ctx.files.srcs):
         if "trivy" in scanners:
             json = "$out/%d.trivy.json" % i
             lines.append("run %s image --input %s --scanners vuln --format json --exit-code 0 --output %s %s" % (
-                trivy.short_path,
-                src.short_path,
-                json,
+                shell.quote(trivy.short_path),
+                shell.quote(src.short_path),
+                "\"%s\"" % json,
                 trivy_flags,
             ))
-            eval_args += ["--trivy", "%s=%s" % (src.short_path, json)]
+            eval_args += ["--trivy", shell.quote(src.short_path + "=") + "\"%s\"" % json]
         if "grype" in scanners:
             json = "$out/%d.grype.json" % i
             lines.append("%s run %s %s -o json --file %s" % (
                 grype_env,
-                grype.short_path,
-                src.short_path,
-                json,
+                shell.quote(grype.short_path),
+                shell.quote(src.short_path),
+                "\"%s\"" % json,
             ))
-            eval_args += ["--grype", "%s=%s" % (src.short_path, json)]
-    lines.append("exec %s %s" % (ctx.executable._evaluator.short_path, " ".join(['"%s"' % a for a in eval_args])))
+            eval_args += ["--grype", shell.quote(src.short_path + "=") + "\"%s\"" % json]
+    lines.append("exec %s %s" % (shell.quote(ctx.executable._evaluator.short_path), " ".join(eval_args)))
 
     ctx.actions.write(
         output = ctx.outputs.test,
@@ -179,6 +181,38 @@ def vuln_test(
     Without a pinned DB the scanner downloads its vulnerability DB, so the test is tagged
     `requires-network` and `external`. With a pinned DB for every selected scanner (see the
     `vuln_db` module extension and docs/vuln-db.md) the scan runs offline and the result is cached.
+
+    Policy file
+    -----------
+
+    `policy` is a YAML file; unknown keys are rejected. Presets, selectable by label:
+    `@rules_k8s_cd//lib/vuln/policies:critical.yaml` (default, `fail_on: critical`) and
+    `@rules_k8s_cd//lib/vuln/policies:high.yaml` (`fail_on: high`).
+
+    ```yaml
+    fail_on: high            # required: critical | high | medium | low
+    only_fixed: false        # optional: ignore findings that have no fixed version yet
+    fail_on_unknown: false   # optional: also fail on findings of Unknown severity
+    ignore:                  # optional exceptions
+      - id: CVE-2024-12345   # CVE or GHSA id; matches any alias of a finding
+        package: openssl     # optional: restrict the exception to this package
+        reason: not reachable from our code   # required
+        expires: 2027-03-01  # required, YYYY-MM-DD
+    ```
+
+    * A finding is a violation when its severity is at or above `fail_on`. Severities are
+      critical > high > medium > low > unknown; Grype's `Negligible` maps to low, and findings
+      with no or an unrecognized severity are unknown, ranking below low. They only fail the test
+      with `fail_on_unknown: true`.
+    * `only_fixed: true` suppresses findings without a fixed version.
+    * `fail_on_unknown: true` makes unknown-severity findings violations, subject to `ignore` and
+      `only_fixed` like any other finding.
+    * `ignore` entries need `id`, `reason` and `expires`. An id matches any alias of a finding
+      (a GHSA id matches the same vulnerability reported as a CVE, and vice versa), merged across
+      scanners. With `package` the exception applies to that package only.
+    * An exception applies up to and including its `expires` date; after that it is expired, is
+      reported, and no longer suppresses anything. An exception matching no finding only prints
+      a warning.
 
     Args:
         name: Target name.

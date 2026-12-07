@@ -53,6 +53,7 @@ bzl_library(
 bzl_library(
     name = "vuln",
     srcs = ["vuln.bzl"],
+    deps = ["@bazel_skylib//lib:shell"],
 )
 
 bzl_library(
