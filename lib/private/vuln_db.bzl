@@ -45,9 +45,16 @@ def _registry_token(rctx, host, repository):
     )
     if not res.success:
         return None
-    token = json.decode(rctx.read(out)).get("token")
+    content = rctx.read(out)
     rctx.delete(out)
-    return token
+
+    # Some mirrors redirect the token URL to a 200 HTML sign-in page while serving manifests
+    # anonymously: anything but a JSON object with a string `token` means "no token".
+    decoded = json.decode(content, default = None)
+    if type(decoded) != "dict":
+        return None
+    token = decoded.get("token")
+    return token if type(token) == "string" and token else None
 
 def _auth(token, url):
     if not token:
@@ -59,7 +66,7 @@ def _fetch_oci_layer(rctx, registry, name, digest, media_type, output):
     host, _, path = registry.partition("/")
     repository = "%s/%s" % (path, name) if path else name
     ref = "%s/%s@%s" % (registry, name, digest)
-    hint = "The digest may have been garbage collected upstream: bump it to a current one or point `registry` at a mirror that still holds it."
+    hint = "The fetch failed or the checksum did not match (the digest may also have been garbage collected upstream): bump it to a current one or point `registry` at a mirror that still holds it."
 
     token = _registry_token(rctx, host, repository)
     manifest_url = "https://%s/v2/%s/manifests/%s" % (host, repository, digest)
