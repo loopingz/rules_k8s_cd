@@ -4,9 +4,12 @@ load("@rules_oci//oci:defs.bzl", "oci_load")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//lib:vuln.bzl", "vuln_test")
 load(":vuln_analysis_test.bzl", "bad_grype_db_test", "missing_java_db_test", "missing_trivy_db_test")
+load(":vuln_db_test.bzl", "vuln_db_test_suite")
 load(":vuln_tags_test.bzl", "vuln_tags_test_suite")
 
 vuln_tags_test_suite(name = "vuln_tags_test")
+
+vuln_db_test_suite(name = "vuln_db_test")
 
 # The evaluator exits 1 on a policy violation (fixture has a CRITICAL CVE).
 sh_test(

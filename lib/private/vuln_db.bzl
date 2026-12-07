@@ -11,10 +11,29 @@ filegroup(
 )
 """
 
+def sha256_hex(value, prefix_required):
+    """Returns the 64 lowercase hex chars of a `[sha256:]<hex>` checksum, or None when invalid.
+
+    Args:
+        value: Checksum string.
+        prefix_required: Whether the `sha256:` prefix is mandatory.
+
+    Returns:
+        The hex digest, or None.
+    """
+    if value.startswith("sha256:"):
+        value = value[len("sha256:"):]
+    elif prefix_required:
+        return None
+    if len(value) != 64 or [c for c in value.elems() if c not in "0123456789abcdef"]:
+        return None
+    return value
+
 def _sha256_hex(digest, what):
-    if not digest.startswith("sha256:") or len(digest) != len("sha256:") + 64:
-        fail("vuln_db: %s must be a 'sha256:<64 hex>' digest, got '%s'" % (what, digest))
-    return digest[len("sha256:"):]
+    hex = sha256_hex(digest, True)
+    if not hex:
+        fail("vuln_db: %s must be a 'sha256:<64 lowercase hex>' digest, got '%s'" % (what, digest))
+    return hex
 
 def _registry_token(rctx, host, repository):
     """Returns an anonymous pull token, or None when the registry does not hand one out."""
@@ -104,6 +123,9 @@ def _grype_db_repo_impl(rctx):
     path = rctx.attr.path
     if "/" in path or not path.endswith(".tar.zst"):
         fail("vuln_db: grype path must be an archive file name ending in .tar.zst, got '%s'" % path)
+    sha256 = sha256_hex(rctx.attr.sha256, False)
+    if not sha256:
+        fail("vuln_db: grype sha256 must be 64 lowercase hex chars (optionally prefixed by 'sha256:'), got '%s'" % rctx.attr.sha256)
     urls = rctx.attr.urls or ["https://grype.anchore.io/databases/v6/" + path]
 
     # Kept as an archive: grype refuses a DB dir without import.json (an xxh64 digest of the DB),
@@ -111,7 +133,7 @@ def _grype_db_repo_impl(rctx):
     res = rctx.download(
         url = urls,
         output = "6/vulnerability-db.tar.zst",  # upstream names contain ":", invalid in labels
-        sha256 = rctx.attr.sha256.removeprefix("sha256:"),
+        sha256 = sha256,
         allow_fail = True,
     )
     if not res.success:
