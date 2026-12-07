@@ -51,6 +51,12 @@ bzl_library(
 )
 
 bzl_library(
+    name = "vuln",
+    srcs = ["vuln.bzl"],
+    deps = ["@bazel_skylib//lib:shell"],
+)
+
+bzl_library(
     name = "oci",
     srcs = ["oci.bzl"],
     deps = [
@@ -130,4 +136,10 @@ bzl_library(
         "@aspect_bazel_lib//lib:stamping",
         "@bazel_skylib//lib:dicts",
     ],
+)
+
+alias(
+    name = "vuln_db_update",
+    actual = "//go/vuln_db_update",
+    visibility = ["//visibility:public"],
 )

@@ -11,6 +11,7 @@ Bazel rules for building, deploying, scanning, and managing Kubernetes resources
 | `helm_template` | Render a local Helm chart to YAML with optional resource exclusions | [docs/helm.md](docs/helm.md) |
 | `grype_scan` | Scan OCI images for vulnerabilities using Grype | [docs/grype.md](docs/grype.md) |
 | `trivy_scan` | Scan OCI images for vulnerabilities using Trivy | [docs/trivy.md](docs/trivy.md) |
+| `vuln_test` | Scan image tarballs with Trivy and/or Grype and gate on a vulnerability policy | [docs/vuln.md](docs/vuln.md) (policy file format), [docs/vuln-db.md](docs/vuln-db.md) (pinned DBs) |
 | `trivy_sbom` | Generate an SBOM for an OCI image using Trivy | [docs/trivy.md](docs/trivy.md) |
 | `kyverno_test` | Validate Kubernetes manifests against Kyverno policies | [docs/kyverno.md](docs/kyverno.md) |
 | `dive` | Analyze OCI image layers using Dive | [docs/dive.md](docs/dive.md) |

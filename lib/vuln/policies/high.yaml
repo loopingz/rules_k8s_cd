@@ -1,0 +1,3 @@
+fail_on: high
+only_fixed: false
+ignore: []

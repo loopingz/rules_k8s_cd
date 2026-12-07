@@ -1,0 +1,20 @@
+module(name = "example")
+
+bazel_dep(name = "rules_go", version = "0.50.1")  # keep
+
+vuln_db = use_extension("@rules_k8s_cd//lib:extensions.bzl", "vuln_db", dev_dependency = True)
+vuln_db.trivy(
+    name = "trivy_db",
+    # renovate: depName=ghcr.io/aquasecurity/trivy-db currentValue=2
+    digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    # renovate: depName=ghcr.io/aquasecurity/trivy-java-db currentValue=1
+    java_digest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+)
+vuln_db.grype(
+    name = "grype_db",
+    path = "vulnerability-db_v6.1.0_old.tar.zst",
+    sha256 = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+)
+use_repo(vuln_db, "grype_db", "trivy_db")
+
+bazel_dep(name = "other", version = "1.0")

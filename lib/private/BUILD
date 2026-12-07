@@ -70,3 +70,9 @@ bzl_library(
     visibility = ["//lib:__subpackages__"],
     deps = [":toolchain_factory"],
 )
+
+bzl_library(
+    name = "vuln_db",
+    srcs = ["vuln_db.bzl"],
+    visibility = ["//lib:__subpackages__"],
+)

@@ -1,0 +1,5 @@
+# nginx_pinned_e2e: with the pinned DBs, nginx's critical findings have no fix yet, so this passes
+# deterministically and the cached result can be observed.
+fail_on: critical
+only_fixed: true
+ignore: []

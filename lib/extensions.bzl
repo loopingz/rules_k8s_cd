@@ -18,6 +18,7 @@ load("@rules_k8s_cd//lib/private:helm_toolchain.bzl", "DEFAULT_HELM_REPOSITORY")
 load("@rules_k8s_cd//lib/private:kubectl_toolchain.bzl", "DEFAULT_KUBECTL_REPOSITORY", "DEFAULT_KUBECTL_VERSION")
 load("@rules_k8s_cd//lib/private:kyverno_toolchain.bzl", "DEFAULT_KYVERNO_REPOSITORY")
 load("@rules_k8s_cd//lib/private:trivy_toolchain.bzl", "DEFAULT_TRIVY_REPOSITORY")
+load("@rules_k8s_cd//lib/private:vuln_db.bzl", "grype_db_repo", "trivy_db_repo")
 
 def _toolchains_extension_impl(mctx):
     extension_utils.toolchain_repos_bfs(
@@ -85,5 +86,41 @@ toolchains = module_extension(
         "trivy": tag_class(attrs = {"name": attr.string(default = DEFAULT_TRIVY_REPOSITORY)}),
         "kyverno": tag_class(attrs = {"name": attr.string(default = DEFAULT_KYVERNO_REPOSITORY), "policies_dir": attr.string(default = "kyverno/policies")}),
         "buildifier": tag_class(attrs = {"name": attr.string(default = DEFAULT_BUILDIFIER_REPOSITORY)}),
+    },
+)
+
+def _vuln_db_extension_impl(mctx):
+    seen = {}
+
+    # The root module comes first, so its pins win over a dependency's repo of the same name.
+    for mod in mctx.modules:
+        for tag in mod.tags.trivy:
+            if tag.name in seen:
+                continue
+            seen[tag.name] = True
+            trivy_db_repo(name = tag.name, digest = tag.digest, java_digest = tag.java_digest, registry = tag.registry)
+        for tag in mod.tags.grype:
+            if tag.name in seen:
+                continue
+            seen[tag.name] = True
+            grype_db_repo(name = tag.name, path = tag.path, sha256 = tag.sha256, urls = tag.urls)
+    return mctx.extension_metadata(reproducible = True)
+
+vuln_db = module_extension(
+    implementation = _vuln_db_extension_impl,
+    doc = "Pinned vulnerability databases for `vuln_test(trivy_db = ..., grype_db = ...)`. See docs/vuln-db.md.",
+    tag_classes = {
+        "trivy": tag_class(attrs = {
+            "name": attr.string(mandatory = True),
+            "digest": attr.string(mandatory = True, doc = "Manifest digest of `<registry>/trivy-db` (tag 2)."),
+            "java_digest": attr.string(doc = "Manifest digest of `<registry>/trivy-java-db` (tag 1)."),
+            "registry": attr.string(default = "ghcr.io/aquasecurity"),
+        }),
+        "grype": tag_class(attrs = {
+            "name": attr.string(mandatory = True),
+            "path": attr.string(mandatory = True, doc = "Archive name from latest.json `path`."),
+            "sha256": attr.string(mandatory = True, doc = "Archive SHA-256 from latest.json `checksum`."),
+            "urls": attr.string_list(doc = "Mirrors; default https://grype.anchore.io/databases/v6/<path>."),
+        }),
     },
 )

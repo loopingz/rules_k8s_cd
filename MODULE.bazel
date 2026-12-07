@@ -46,7 +46,21 @@ oci.pull(
     image = "docker.io/library/nginx",
     platforms = ["linux/amd64"],
 )
-use_repo(oci, "oci_crane_toolchains")
+use_repo(oci, "nginx", "nginx_linux_amd64", "oci_crane_toolchains")  # oci_crane_toolchains: referenced by string label in lib/oci.bzl, keep it despite `bazel mod tidy`
+
+# Pinned vulnerability DBs for the manual //lib/tests/vuln:nginx_pinned_e2e (see docs/vuln-db.md).
+vuln_db = use_extension("@rules_k8s_cd//lib:extensions.bzl", "vuln_db", dev_dependency = True)
+vuln_db.trivy(
+    name = "trivy_db",
+    digest = "sha256:4cfcc7a0ca8e063600b953054255101b76674d18392b6d98ccc54206fec5d6a0",
+    java_digest = "sha256:7f0208304bc321bc460df97ac5a6edc8f44822a7730317a171a9a8ebe7400955",
+)
+vuln_db.grype(
+    name = "grype_db",
+    path = "vulnerability-db_v6.1.10_2026-12-06T00:22:39Z_1796538004.tar.zst",
+    sha256 = "0a1374c49ff7d19ba620501b73b6316fcac293a89651ed2dd2bd01dcf15c7e3c",
+)
+use_repo(vuln_db, "grype_db", "trivy_db")
 
 # Make jq_toolchains visible so oci_push_info can reference exec-platform-resolved jq
 bazel_lib = use_extension("@aspect_bazel_lib//lib:extensions.bzl", "toolchains")
