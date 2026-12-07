@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_oci//oci:defs.bzl", "oci_load")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//lib:vuln.bzl", "vuln_test")
+load(":vuln_analysis_test.bzl", "bad_grype_db_test", "missing_java_db_test", "missing_trivy_db_test")
 load(":vuln_tags_test.bzl", "vuln_tags_test_suite")
 
 vuln_tags_test_suite(name = "vuln_tags_test")
@@ -62,6 +63,17 @@ vuln_test(
     tags = ["manual"],
 )
 
+# Manual e2e with pinned DBs (fetches ~1.4 GB once, then runs offline and is cached):
+# bazel test --sandbox_default_allow_network=false //lib/tests/vuln:nginx_pinned_e2e
+vuln_test(
+    name = "nginx_pinned_e2e",
+    srcs = [":nginx_tar_linux"],
+    grype_db = "@grype_db//:db",
+    policy = "only-fixed-policy.yaml",
+    tags = ["manual"],
+    trivy_db = "@trivy_db//:db",
+)
+
 # Exercises analysis of the rule in CI without running scanners.
 genrule(
     name = "empty_tar",
@@ -76,7 +88,79 @@ vuln_test(
     tags = ["manual"],
 )
 
+filegroup(
+    name = "fake_trivy_db",
+    srcs = glob(["fake_db/trivy/**"]),
+)
+
+filegroup(
+    name = "fake_trivy_db_nojava",
+    srcs = glob(["fake_db/trivy_nojava/**"]),
+)
+
+filegroup(
+    name = "fake_grype_db",
+    srcs = ["fake_db/grype/fake.tar.zst"],
+)
+
+vuln_test(
+    name = "analysis_pinned",
+    srcs = [":empty_tar"],
+    grype_db = ":fake_grype_db",
+    tags = ["manual"],
+    trivy_db = ":fake_trivy_db",
+)
+
 build_test(
     name = "vuln_test_build_test",
-    targets = [":analysis_only"],
+    targets = [
+        ":analysis_only",
+        ":analysis_pinned",
+    ],
+)
+
+sh_test(
+    name = "pinned_script_test",
+    srcs = ["check_pinned_script.sh"],
+    args = ["$(rootpath :analysis_pinned)"],
+    data = [":analysis_pinned"],
+)
+
+vuln_test(
+    name = "pinned_no_java_db",
+    srcs = [":empty_tar"],
+    scanners = ["trivy"],
+    tags = ["manual"],
+    trivy_db = ":fake_trivy_db_nojava",
+)
+
+missing_java_db_test(
+    name = "missing_java_db_test",
+    target_under_test = ":pinned_no_java_db",
+)
+
+vuln_test(
+    name = "pinned_bad_trivy_db",
+    srcs = [":empty_tar"],
+    scanners = ["trivy"],
+    tags = ["manual"],
+    trivy_db = ":fake_grype_db",
+)
+
+missing_trivy_db_test(
+    name = "missing_trivy_db_test",
+    target_under_test = ":pinned_bad_trivy_db",
+)
+
+vuln_test(
+    name = "pinned_bad_grype_db",
+    srcs = [":empty_tar"],
+    grype_db = ":fake_trivy_db",
+    scanners = ["grype"],
+    tags = ["manual"],
+)
+
+bad_grype_db_test(
+    name = "bad_grype_db_test",
+    target_under_test = ":pinned_bad_grype_db",
 )

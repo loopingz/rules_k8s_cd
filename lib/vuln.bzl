@@ -22,6 +22,18 @@ def vuln_test_tags(scanners, trivy_db, grype_db, tags):
                 result.append(t)
     return result
 
+def _db_dir(files, dirname, marker, attr_name):
+    """Returns the short_path of the `<dirname>/` dir holding `marker`, or None (fails if attr_name is set)."""
+    suffix = "/%s/%s" % (dirname, marker)
+    dirs = [f.short_path[:-len(marker) - 1] for f in files if ("/" + f.short_path).endswith(suffix)]
+    if len(dirs) > 1:
+        fail("vuln_test: several %s/%s found: %s" % (dirname, marker, dirs))
+    if not dirs:
+        if attr_name:
+            fail("vuln_test: %s has no %s/%s file" % (attr_name, dirname, marker))
+        return None
+    return dirs[0]
+
 def _vuln_test_impl(ctx):
     scanners = ctx.attr.scanners
     if not scanners:
@@ -31,6 +43,8 @@ def _vuln_test_impl(ctx):
             fail("vuln_test: unknown scanner '%s', expected one of %s" % (s, _SCANNERS))
 
     tools = []
+    trivy = None
+    grype = None
     lines = [
         "#!/usr/bin/env bash",
         "set -uo pipefail",
@@ -45,20 +59,55 @@ def _vuln_test_impl(ctx):
         grype = ctx.toolchains["@rules_k8s_cd//lib:grype_toolchain_type"].grypeinfo.bin
         tools.append(grype)
 
-    # TODO(task 4): when ctx.file.trivy_db / grype_db are set, use them instead of downloading.
+    # Pinned DBs (layouts checked on 2026-12-06 with trivy 0.77.0 / grype 0.122.1):
+    # - Trivy: `--cache-dir` whose `db/` and `java-db/` are read-only symlinks into runfiles works with
+    #   `--skip-db-update --skip-java-db-update` (the fanal cache stays in $TEST_TMPDIR). The Java DB is
+    #   required even for images without jars: trivy opens it during every layer's post-analysis.
+    # - Grype: a read-only cache dir holding only `6/vulnerability.db` is rejected ("no import metadata
+    #   file at .../6/import.json", an xxh64 digest of the DB). So the pinned DB stays a `.tar.zst`
+    #   archive and the test runs `grype db import` into $TEST_TMPDIR/grype-db (~50s, ~3.7 GB) before
+    #   scanning. A cache dir that already has `6/import.json` next to `6/vulnerability.db` is used as is.
+    trivy_flags = "--cache-dir \"$TEST_TMPDIR/trivy-cache\""
+    if "trivy" in scanners and ctx.files.trivy_db:
+        db_dir = _db_dir(ctx.files.trivy_db, "db", "metadata.json", "trivy_db")
+        java_dir = _db_dir(ctx.files.trivy_db, "java-db", "metadata.json", None)
+        if not java_dir:
+            fail("vuln_test: trivy_db %s has no java-db/metadata.json; trivy needs the Java DB even with --skip-java-db-update (set java_digest in vuln_db.trivy)" % ctx.attr.trivy_db.label)
+        lines += [
+            "mkdir -p \"$TEST_TMPDIR/trivy-cache\"",
+            "ln -sfn \"$PWD/%s\" \"$TEST_TMPDIR/trivy-cache/db\"" % db_dir,
+            "ln -sfn \"$PWD/%s\" \"$TEST_TMPDIR/trivy-cache/java-db\"" % java_dir,
+        ]
+        trivy_flags += " --skip-db-update --skip-java-db-update --offline-scan --skip-version-check"
+
+    grype_env = "GRYPE_DB_CACHE_DIR=\"$TEST_TMPDIR/grype-db\""
+    if "grype" in scanners and ctx.files.grype_db:
+        offline_env = "GRYPE_DB_AUTO_UPDATE=false GRYPE_DB_VALIDATE_AGE=false GRYPE_CHECK_FOR_APP_UPDATE=false"
+        archives = [f for f in ctx.files.grype_db if f.basename.endswith(".tar.zst")]
+        cache_root = _db_dir(ctx.files.grype_db, "6", "import.json", None)
+        if cache_root and _db_dir(ctx.files.grype_db, "6", "vulnerability.db", None):
+            grype_env = "GRYPE_DB_CACHE_DIR=\"$PWD/%s\"" % cache_root.rpartition("/")[0]
+        elif len(archives) == 1:
+            lines.append("%s %s run %s db import %s" % (grype_env, offline_env, grype.short_path, archives[0].short_path))
+        else:
+            fail("vuln_test: grype_db %s must hold exactly one .tar.zst DB archive or a 6/vulnerability.db + 6/import.json cache dir" % ctx.attr.grype_db.label)
+        grype_env += " " + offline_env
+
     eval_args = ["--policy", ctx.file.policy.short_path]
     for i, src in enumerate(ctx.files.srcs):
         if "trivy" in scanners:
             json = "$out/%d.trivy.json" % i
-            lines.append("run %s image --input %s --scanners vuln --format json --exit-code 0 --output %s --cache-dir \"$TEST_TMPDIR/trivy-cache\"" % (
+            lines.append("run %s image --input %s --scanners vuln --format json --exit-code 0 --output %s %s" % (
                 trivy.short_path,
                 src.short_path,
                 json,
+                trivy_flags,
             ))
             eval_args += ["--trivy", "%s=%s" % (src.short_path, json)]
         if "grype" in scanners:
             json = "$out/%d.grype.json" % i
-            lines.append("GRYPE_DB_CACHE_DIR=\"$TEST_TMPDIR/grype-db\" run %s %s -o json --file %s" % (
+            lines.append("%s run %s %s -o json --file %s" % (
+                grype_env,
                 grype.short_path,
                 src.short_path,
                 json,
@@ -96,12 +145,12 @@ _vuln_test = rule(
             doc = "Policy YAML file.",
         ),
         "trivy_db": attr.label(
-            allow_single_file = True,
-            doc = "Pinned Trivy vulnerability DB (offline mode).",
+            allow_files = True,
+            doc = "Pinned Trivy DB: files laid out as `db/{trivy.db,metadata.json}` and `java-db/{trivy-java.db,metadata.json}`.",
         ),
         "grype_db": attr.label(
-            allow_single_file = True,
-            doc = "Pinned Grype vulnerability DB (offline mode).",
+            allow_files = True,
+            doc = "Pinned Grype DB: one v6 `.tar.zst` archive, or a cache dir `6/{vulnerability.db,import.json}`.",
         ),
         "_evaluator": attr.label(
             default = Label("//go/vuln_policy"),
@@ -128,15 +177,16 @@ def vuln_test(
     """Scans image tarballs and fails the test when findings violate the policy.
 
     Without a pinned DB the scanner downloads its vulnerability DB, so the test is tagged
-    `requires-network` and `external`.
+    `requires-network` and `external`. With a pinned DB for every selected scanner (see the
+    `vuln_db` module extension and docs/vuln-db.md) the scan runs offline and the result is cached.
 
     Args:
         name: Target name.
         srcs: Image tarballs to scan.
         scanners: Scanners to run, a non-empty subset of ["trivy", "grype"].
         policy: Policy YAML, defaults to the `critical` preset.
-        trivy_db: Optional pinned Trivy DB.
-        grype_db: Optional pinned Grype DB.
+        trivy_db: Optional pinned Trivy DB, e.g. `@trivy_db//:db` from `vuln_db.trivy`.
+        grype_db: Optional pinned Grype DB, e.g. `@grype_db//:db` from `vuln_db.grype`.
         **kwargs: Additional arguments passed to the rule (tags are extended).
     """
     if not scanners:
