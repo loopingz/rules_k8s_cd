@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 const (
@@ -45,17 +46,19 @@ func latestTrivyDigest(client *http.Client, registry, repo, tag string) (string,
 	registry = strings.TrimRight(registry, "/")
 	resp, err := get(client, http.MethodGet, registry+"/token?scope=repository:"+repo+":pull", nil)
 	if err != nil {
-		return "", err
+		// No usable token endpoint: try the manifest anonymously (it fails closed if it needs auth).
+		resp = nil
 	}
-	defer resp.Body.Close()
+	if resp != nil {
+		defer resp.Body.Close()
+	}
+	// Some mirrors answer the token URL with a 200 HTML sign-in page while serving manifests
+	// anonymously, so anything but a JSON {"token": "<string>"} means "no token".
 	var tok struct {
 		Token string `json:"token"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&tok); err != nil {
-		return "", fmt.Errorf("decoding token for %s: %w", repo, err)
-	}
 	hdr := map[string]string{"Accept": "application/vnd.oci.image.manifest.v1+json"}
-	if tok.Token != "" {
+	if resp != nil && json.NewDecoder(resp.Body).Decode(&tok) == nil && tok.Token != "" {
 		hdr["Authorization"] = "Bearer " + tok.Token
 	}
 	m, err := get(client, http.MethodHead, registry+"/v2/"+repo+"/manifests/"+tag, hdr)
@@ -152,6 +155,30 @@ func attrValue(body, attr string) string {
 type trivyLookup func(body string) (digest, java string, err error)
 type grypeLookup func() (path, sha256 string, err error)
 
+// warnOut receives warnings (replaced in tests).
+var warnOut io.Writer = os.Stderr
+
+// callName returns the `name = "..."` of a call body for messages.
+func callName(body string) string {
+	if n := attrValue(body, "name"); n != "" {
+		return n
+	}
+	return "<unnamed>"
+}
+
+// requireAttrs fails when a call lacks any of attrs in the expected `attr = "..."` form, since
+// the rewrite would otherwise silently leave the pin untouched.
+func requireAttrs(kind, body string, attrs ...string) error {
+	for _, a := range attrs {
+		if attrValue(body, a) == "" {
+			return fmt.Errorf("vuln_db.%s(name = %q): no `%s = \"...\"` attribute found (expected a double-quoted value on its own line)", kind, callName(body), a)
+		}
+	}
+	return nil
+}
+
+var urlsRe = regexp.MustCompile(`(?m)^\s*urls\s*=\s*\[\s*[^\]\s]`)
+
 // rewriteWith replaces the pins inside each vuln_db.trivy / vuln_db.grype call (the lookups are
 // invoked per call), leaving all other bytes alone.
 func rewriteWith(module []byte, tl trivyLookup, gl grypeLookup) ([]byte, error) {
@@ -164,6 +191,9 @@ func rewriteWith(module []byte, tl trivyLookup, gl grypeLookup) ([]byte, error) 
 	for _, c := range calls {
 		body := string(module[c.start:c.end])
 		if c.kind == "trivy" {
+			if err := requireAttrs("trivy", body, "digest"); err != nil {
+				return nil, err
+			}
 			trivy, java, err := tl(body)
 			if err != nil {
 				return nil, err
@@ -171,6 +201,15 @@ func rewriteWith(module []byte, tl trivyLookup, gl grypeLookup) ([]byte, error) 
 			body = setAttr(body, "digest", func(string) string { return trivy })
 			body = setAttr(body, "java_digest", func(string) string { return java })
 		} else {
+			if urlsRe.MatchString(body) {
+				fmt.Fprintf(warnOut, "vuln_db_update: skipping vuln_db.grype(name = %q): it sets `urls` (a mirror), so the new archive (name and checksum from latest.json) must be mirrored first and `path`/`sha256` updated manually.\n", callName(body))
+				out = append(out, module[pos:c.end]...)
+				pos = c.end
+				continue
+			}
+			if err := requireAttrs("grype", body, "path", "sha256"); err != nil {
+				return nil, err
+			}
 			grypePath, grypeSHA, err := gl()
 			if err != nil {
 				return nil, err
@@ -256,7 +295,7 @@ func main() {
 		}
 		*module = filepath.Join(ws, "MODULE.bazel")
 	}
-	if err := run(*module, *registryURL, *grypeURL, http.DefaultClient); err != nil {
+	if err := run(*module, *registryURL, *grypeURL, &http.Client{Timeout: 60 * time.Second}); err != nil {
 		fmt.Fprintln(os.Stderr, "vuln_db_update:", err)
 		os.Exit(1)
 	}

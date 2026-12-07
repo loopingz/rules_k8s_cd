@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -188,5 +189,102 @@ vuln_db.grype(
 `
 	if string(got) != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestLatestTrivyDigestHTMLToken(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/token":
+			w.Header().Set("Content-Type", "text/html")
+			w.Write([]byte("<html><body>Sign in</body></html>"))
+		case strings.HasPrefix(r.URL.Path, "/v2/"):
+			if r.Header.Get("Authorization") != "" {
+				http.Error(w, "unexpected auth", 400)
+				return
+			}
+			w.Header().Set("Docker-Content-Digest", newTrivy)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer s.Close()
+	got, err := latestTrivyDigest(s.Client(), s.URL, "aquasec/trivy-db", "2")
+	if err != nil || got != newTrivy {
+		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+func TestLatestTrivyDigestTokenNotFound(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v2/") {
+			w.Header().Set("Docker-Content-Digest", newTrivy)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer s.Close()
+	if got, err := latestTrivyDigest(s.Client(), s.URL, "aquasec/trivy-db", "2"); err != nil || got != newTrivy {
+		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+func TestRewriteSkipsGrypeWithURLs(t *testing.T) {
+	var warn bytes.Buffer
+	warnOut = &warn
+	defer func() { warnOut = os.Stderr }()
+	in := `vuln_db.grype(
+    name = "mirrored",
+    path = "old",
+    sha256 = "` + strings.Repeat("c", 64) + `",
+    urls = ["https://mirror.example/old"],
+)
+vuln_db.grype(
+    name = "plain",
+    # urls = ["https://commented.example"],
+    path = "old",
+    sha256 = "` + strings.Repeat("c", 64) + `",
+)
+`
+	out, err := rewrite([]byte(in), newTrivy, newJava, newPath, newGrype)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(in, `path = "old",
+    sha256 = "`+strings.Repeat("c", 64)+`",
+)
+`, `path = "`+newPath+`",
+    sha256 = "`+newGrype+`",
+)
+`, 2)
+	// Only the second call changes: restore the first.
+	first := strings.Index(want, "name = \"plain\"")
+	orig := strings.Index(in, "name = \"plain\"")
+	want = in[:orig] + want[first:]
+	if string(out) != want {
+		t.Errorf("got:\n%s\nwant:\n%s", out, want)
+	}
+	w := warn.String()
+	if !strings.Contains(w, "mirrored") || !strings.Contains(w, "mirror") || strings.Contains(w, "plain") {
+		t.Errorf("warning = %q", w)
+	}
+}
+
+func TestRewriteMissingAttrs(t *testing.T) {
+	sum := strings.Repeat("c", 64)
+	cases := map[string][2]string{
+		"trivy digest": {"vuln_db.trivy(\n    name = \"tdb\",\n)\n", `vuln_db.trivy(name = "tdb"): no ` + "`digest"},
+		"grype path":   {"vuln_db.grype(\n    name = \"gdb\",\n    sha256 = \"" + sum + "\",\n)\n", `vuln_db.grype(name = "gdb"): no ` + "`path"},
+		"grype sha256": {"vuln_db.grype(\n    name = \"gdb\",\n    path = 'p',\n    sha256 = SUM,\n)\n", `vuln_db.grype(name = "gdb"): no ` + "`path"},
+	}
+	for name, c := range cases {
+		_, err := rewrite([]byte(c[0]), newTrivy, newJava, newPath, newGrype)
+		if err == nil || !strings.Contains(err.Error(), c[1]) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	_, err := rewrite([]byte("vuln_db.grype(\n    name = \"gdb\",\n    path = \"p\",\n    sha256 = SUM,\n)\n"), newTrivy, newJava, newPath, newGrype)
+	if err == nil || !strings.Contains(err.Error(), "`sha256") {
+		t.Errorf("sha256: err = %v", err)
 	}
 }
