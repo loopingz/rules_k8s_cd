@@ -140,3 +140,36 @@ func TestUnusedExceptionAcrossImages(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestFailOnUnknown(t *testing.T) {
+	fs := []finding.Finding{
+		f("a", "p1", "", finding.Unknown, "U1"),
+		f("a", "p2", "2", finding.Unknown, "U2"),
+	}
+	r := Evaluate(Policy{FailOn: finding.Low}, fs, day("2027-01-01"))
+	if len(r.Violations) != 0 {
+		t.Fatalf("fail_on_unknown=false: %+v", r)
+	}
+	r = Evaluate(Policy{FailOn: finding.Critical, FailOnUnknown: true}, fs, day("2027-01-01"))
+	if len(r.Violations) != 2 {
+		t.Fatalf("fail_on_unknown=true: %+v", r)
+	}
+	r = Evaluate(Policy{FailOn: finding.Critical, FailOnUnknown: true, OnlyFixed: true}, fs, day("2027-01-01"))
+	if len(r.Violations) != 1 || r.Violations[0].IDs[0] != "U2" {
+		t.Fatalf("only_fixed: %+v", r)
+	}
+	p := Policy{FailOn: finding.Critical, FailOnUnknown: true, Ignore: []Exception{exc("U2", "", "2027-03-01")}}
+	r = Evaluate(p, fs[1:], day("2027-01-01"))
+	if len(r.Violations) != 0 {
+		t.Fatalf("ignore: %+v", r)
+	}
+}
+
+func TestLoadFailOnUnknown(t *testing.T) {
+	if p := mustLoad(t, "fail_on: high\nfail_on_unknown: true\n"); !p.FailOnUnknown {
+		t.Fatal("fail_on_unknown not loaded")
+	}
+	if p := mustLoad(t, "fail_on: high\n"); p.FailOnUnknown {
+		t.Fatal("fail_on_unknown must default to false")
+	}
+}

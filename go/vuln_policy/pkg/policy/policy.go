@@ -25,7 +25,9 @@ type Exception struct {
 type Policy struct {
 	FailOn    finding.Severity
 	OnlyFixed bool
-	Ignore    []Exception
+	// FailOnUnknown makes findings of Unknown severity violations.
+	FailOnUnknown bool
+	Ignore        []Exception
 }
 
 // Result is the outcome of evaluating findings against a policy.
@@ -43,9 +45,10 @@ type rawException struct {
 }
 
 type rawPolicy struct {
-	FailOn    string         `yaml:"fail_on"`
-	OnlyFixed bool           `yaml:"only_fixed"`
-	Ignore    []rawException `yaml:"ignore"`
+	FailOn        string         `yaml:"fail_on"`
+	OnlyFixed     bool           `yaml:"only_fixed"`
+	FailOnUnknown bool           `yaml:"fail_on_unknown"`
+	Ignore        []rawException `yaml:"ignore"`
 }
 
 // Load parses and validates a policy; unknown keys are errors.
@@ -63,7 +66,7 @@ func Load(r io.Reader) (Policy, error) {
 	if err != nil {
 		return Policy{}, fmt.Errorf("policy: fail_on: %w", err)
 	}
-	p := Policy{FailOn: sev, OnlyFixed: raw.OnlyFixed}
+	p := Policy{FailOn: sev, OnlyFixed: raw.OnlyFixed, FailOnUnknown: raw.FailOnUnknown}
 	for i, e := range raw.Ignore {
 		if e.ID == "" {
 			return Policy{}, fmt.Errorf("policy: ignore[%d]: id is required", i)
@@ -120,7 +123,7 @@ func Evaluate(p Policy, fs []finding.Finding, today time.Time) Result {
 		switch {
 		case suppressed:
 			res.Suppressed = append(res.Suppressed, f)
-		case f.Severity >= p.FailOn:
+		case f.Severity >= p.FailOn || (p.FailOnUnknown && f.Severity == finding.Unknown):
 			res.Violations = append(res.Violations, f)
 		}
 	}
