@@ -91,6 +91,10 @@ at the mirror:
 A fetch that fails (404, missing layer, checksum mismatch) fails the build with a message naming
 the digest; bump the pin or fix the mirror.
 
+A mirror's token endpoint may answer with something other than a JSON token (for example an HTML
+sign-in page while manifests are served anonymously); that is treated as "no token" and the
+manifest is requested anonymously.
+
 ## Producing a DB yourself
 
 `trivy_db` / `grype_db` accept any label, not only the extension's repos:
@@ -116,6 +120,11 @@ The Java DB is ~1 GB compressed, ~1.6 GB extracted.
 - Grype refuses a DB dir without `import.json` (an xxh64 digest of the DB), so a pinned archive
   is imported into `$TEST_TMPDIR` on each test run: about 50 s and ~3.7 GB of temporary disk.
   Since the result is cached, this is paid only when the test reruns.
+- Every pinned-Grype `vuln_test` target imports the DB itself: each uncached run costs ~50 s and
+  ~3.7 GB of temporary disk, so N images in N targets mean N imports. A shared import action is a
+  possible follow-up.
+- With a pinned DB Trivy runs with `--offline-scan`: JARs without `pom.properties` are not looked
+  up in Maven Central, so some Java findings can be missed compared with a live scan.
 
 ## Expiring exceptions
 
@@ -195,6 +204,12 @@ Alternatively, or for both databases at once, run the updater from a scheduled j
 bazel run @rules_k8s_cd//lib:vuln_db_update             # edits $BUILD_WORKSPACE_DIRECTORY/MODULE.bazel
 bazel run @rules_k8s_cd//lib:vuln_db_update -- --module path/to/MODULE.bazel
 ```
+
+A `vuln_db.trivy(...)` without a `digest = "..."` line, or a `vuln_db.grype(...)` without
+`path = "..."` / `sha256 = "..."` (double-quoted, one per line), makes the tool fail naming the
+call and attribute instead of silently doing nothing. A `vuln_db.grype(...)` that sets `urls`
+(a mirror) is skipped with a warning on stderr: the new archive (name and checksum from
+`latest.json`) must be mirrored first and `path` / `sha256` updated manually.
 
 It rewrites only `digest` / `java_digest` in `vuln_db.trivy(...)` and `path` / `sha256` in
 `vuln_db.grype(...)` (keeping comments, the `sha256:` prefix form and everything else). Each
