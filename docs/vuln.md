@@ -50,6 +50,7 @@ ignore:                  # optional exceptions
   reported, and no longer suppresses anything. An exception matching no finding only prints
   a warning.
 
+
 **PARAMETERS**
 
 
@@ -58,7 +59,7 @@ ignore:                  # optional exceptions
 | <a id="vuln_test-name"></a>name |  Target name.   |  none |
 | <a id="vuln_test-srcs"></a>srcs |  Image tarballs to scan.   |  none |
 | <a id="vuln_test-scanners"></a>scanners |  Scanners to run, a non-empty subset of ["trivy", "grype"].   |  `["trivy", "grype"]` |
-| <a id="vuln_test-policy"></a>policy |  Policy YAML, defaults to the `critical` preset.   |  `Label("//lib/vuln/policies:critical.yaml")` |
+| <a id="vuln_test-policy"></a>policy |  Policy YAML, defaults to the `critical` preset.   |  `Label("@rules_k8s_cd//lib/vuln/policies:critical.yaml")` |
 | <a id="vuln_test-trivy_db"></a>trivy_db |  Optional pinned Trivy DB, e.g. `@trivy_db//:db` from `vuln_db.trivy`.   |  `None` |
 | <a id="vuln_test-grype_db"></a>grype_db |  Optional pinned Grype DB, e.g. `@grype_db//:db` from `vuln_db.grype`.   |  `None` |
 | <a id="vuln_test-kwargs"></a>kwargs |  Additional arguments passed to the rule (tags are extended).   |  none |
