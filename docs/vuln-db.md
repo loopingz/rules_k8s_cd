@@ -164,6 +164,31 @@ Grype archives have no built-in Renovate datasource, but a `customDatasources` e
 }
 ```
 
+```json5
+{
+  customType: 'regex',
+  managerFilePatterns: ['/^MODULE\\.bazel$/'],
+  matchStrings: [
+    '# renovate: datasource=custom\\.grype-db depName=grype-db\\s+path = "(?<currentValue>[^"]+)",\\s+sha256 = "(?<currentDigest>sha256:[a-f0-9]{64})"',
+  ],
+  datasourceTemplate: 'custom.grype-db',
+}
+```
+
+```python
+vuln_db.grype(
+    name = "grype_db",
+    # renovate: datasource=custom.grype-db depName=grype-db
+    path = "vulnerability-db_v6....tar.zst",
+    sha256 = "sha256:...",
+)
+```
+
+The datasource yields `checksum` as `sha256:<hex>`, so this manager writes the prefixed form (the
+extension accepts both); pins written without the prefix will not match the regex above. Both
+Grype snippets, like the Trivy one, are suggestions and have not been validated against a live
+Renovate.
+
 Alternatively, or for both databases at once, run the updater from a scheduled job:
 
 ```sh
@@ -172,8 +197,12 @@ bazel run @rules_k8s_cd//lib:vuln_db_update -- --module path/to/MODULE.bazel
 ```
 
 It rewrites only `digest` / `java_digest` in `vuln_db.trivy(...)` and `path` / `sha256` in
-`vuln_db.grype(...)` (keeping comments, the `sha256:` prefix form and everything else), looks
-digests up on the `registry` attribute of the trivy tag, and leaves `java_digest` alone when it is not set.
+`vuln_db.grype(...)` (keeping comments, the `sha256:` prefix form and everything else). Each
+`vuln_db.trivy(...)` call is looked up against its own `registry` (default
+`ghcr.io/aquasecurity`) and gets its own result; `java_digest` is left alone when it is not set.
+The registry token flow assumes a ghcr-style `https://<host>/token?scope=repository:<repo>:pull`
+endpoint, the same assumption the repository rule in `lib/private/vuln_db.bzl` makes. A relative
+`--module` is resolved against `BUILD_WORKSPACE_DIRECTORY` under `bazel run`.
 
 How often to bump is up to the consuming repository: the schedule belongs to its Renovate or CI
 configuration, not to these rules.

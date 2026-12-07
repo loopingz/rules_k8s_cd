@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -24,13 +25,12 @@ func fakeServer(t *testing.T, fail bool) *httptest.Server {
 		}
 		switch {
 		case r.URL.Path == "/token":
-			if !strings.Contains(r.URL.RawQuery, "scope=repository:aquasecurity/trivy-db:pull") &&
-				!strings.Contains(r.URL.RawQuery, "scope=repository:aquasecurity/trivy-java-db:pull") {
+			if !strings.Contains(r.URL.RawQuery, "scope=repository:") || !strings.Contains(r.URL.RawQuery, ":pull") {
 				http.Error(w, "bad scope", 400)
 				return
 			}
 			w.Write([]byte(`{"token":"tok"}`))
-		case strings.HasPrefix(r.URL.Path, "/v2/aquasecurity/"):
+		case strings.HasPrefix(r.URL.Path, "/v2/"):
 			if r.Method != http.MethodHead || r.Header.Get("Authorization") != "Bearer tok" ||
 				r.Header.Get("Accept") != "application/vnd.oci.image.manifest.v1+json" {
 				http.Error(w, "bad request", 400)
@@ -39,6 +39,10 @@ func fakeServer(t *testing.T, fail bool) *httptest.Server {
 			d := newTrivy
 			if strings.Contains(r.URL.Path, "java") {
 				d = newJava
+			}
+			if strings.HasPrefix(r.URL.Path, "/v2/aquasec/") { // custom registry path
+				d = strings.NewReplacer("1", "4", "2", "5").Replace(strings.TrimPrefix(d, "sha256:"))
+				d = "sha256:" + d
 			}
 			w.Header().Set("Docker-Content-Digest", d)
 		case r.URL.Path == "/latest.json":
@@ -132,5 +136,57 @@ func TestLatestGrype(t *testing.T) {
 	defer f.Close()
 	if _, _, err := latestGrype(f.Client(), f.URL); err == nil {
 		t.Error("want error on 500")
+	}
+}
+
+func TestRunPerCallRegistry(t *testing.T) {
+	s := fakeServer(t, false)
+	defer s.Close()
+	dir := t.TempDir()
+	mod := filepath.Join(dir, "MODULE.bazel")
+	in := `vuln_db.trivy(
+    name = "a",
+    digest = "sha256:` + strings.Repeat("a", 64) + `",
+)
+vuln_db.trivy(
+    name = "b",
+    registry = "mirror.example/aquasec",
+    digest = "sha256:` + strings.Repeat("a", 64) + `",
+    java_digest = "sha256:` + strings.Repeat("b", 64) + `",
+)
+vuln_db.grype(
+    name = "g",
+    path = "old",
+    sha256 = "` + strings.Repeat("c", 64) + `",
+)
+`
+	if err := os.WriteFile(mod, []byte(in), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(mod, s.URL, s.URL, s.Client()); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(mod)
+	custom := func(d string) string {
+		return "sha256:" + strings.NewReplacer("1", "4", "2", "5").Replace(strings.TrimPrefix(d, "sha256:"))
+	}
+	want := `vuln_db.trivy(
+    name = "a",
+    digest = "` + newTrivy + `",
+)
+vuln_db.trivy(
+    name = "b",
+    registry = "mirror.example/aquasec",
+    digest = "` + custom(newTrivy) + `",
+    java_digest = "` + custom(newJava) + `",
+)
+vuln_db.grype(
+    name = "g",
+    path = "` + newPath + `",
+    sha256 = "` + newGrype + `",
+)
+`
+	if string(got) != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

@@ -149,8 +149,12 @@ func attrValue(body, attr string) string {
 	return ""
 }
 
-// rewrite replaces the pins inside vuln_db.trivy / vuln_db.grype calls, leaving all other bytes alone.
-func rewrite(module []byte, trivy, java, grypePath, grypeSHA string) ([]byte, error) {
+type trivyLookup func(body string) (digest, java string, err error)
+type grypeLookup func() (path, sha256 string, err error)
+
+// rewriteWith replaces the pins inside each vuln_db.trivy / vuln_db.grype call (the lookups are
+// invoked per call), leaving all other bytes alone.
+func rewriteWith(module []byte, tl trivyLookup, gl grypeLookup) ([]byte, error) {
 	calls := findCalls(module)
 	if len(calls) == 0 {
 		return nil, errors.New("no vuln_db.trivy or vuln_db.grype call found")
@@ -160,9 +164,17 @@ func rewrite(module []byte, trivy, java, grypePath, grypeSHA string) ([]byte, er
 	for _, c := range calls {
 		body := string(module[c.start:c.end])
 		if c.kind == "trivy" {
+			trivy, java, err := tl(body)
+			if err != nil {
+				return nil, err
+			}
 			body = setAttr(body, "digest", func(string) string { return trivy })
 			body = setAttr(body, "java_digest", func(string) string { return java })
 		} else {
+			grypePath, grypeSHA, err := gl()
+			if err != nil {
+				return nil, err
+			}
 			body = setAttr(body, "path", func(string) string { return grypePath })
 			body = setAttr(body, "sha256", func(old string) string {
 				if strings.HasPrefix(old, "sha256:") {
@@ -178,36 +190,11 @@ func rewrite(module []byte, trivy, java, grypePath, grypeSHA string) ([]byte, er
 	return append(out, module[pos:]...), nil
 }
 
-// trivyRegistry returns the registry (host/path) of the first vuln_db.trivy call.
-func trivyRegistry(module []byte) string {
-	for _, c := range findCalls(module) {
-		if c.kind == "trivy" {
-			if r := attrValue(string(module[c.start:c.end]), "registry"); r != "" {
-				return r
-			}
-		}
-	}
-	return defaultRegistry
-}
-
-func hasTrivy(module []byte) (trivy, java bool) {
-	for _, c := range findCalls(module) {
-		if c.kind == "trivy" {
-			trivy = true
-			body := string(module[c.start:c.end])
-			java = java || attrValue(body, "java_digest") != ""
-		}
-	}
-	return
-}
-
-func hasGrype(module []byte) bool {
-	for _, c := range findCalls(module) {
-		if c.kind == "grype" {
-			return true
-		}
-	}
-	return false
+// rewrite replaces the pins in every call with the given values.
+func rewrite(module []byte, trivy, java, grypePath, grypeSHA string) ([]byte, error) {
+	return rewriteWith(module,
+		func(string) (string, string, error) { return trivy, java, nil },
+		func() (string, string, error) { return grypePath, grypeSHA, nil })
 }
 
 func run(modulePath, registryURL, grypeURL string, client *http.Client) error {
@@ -215,36 +202,34 @@ func run(modulePath, registryURL, grypeURL string, client *http.Client) error {
 	if err != nil {
 		return err
 	}
-	if len(findCalls(module)) == 0 {
-		return errors.New("no vuln_db.trivy or vuln_db.grype call found")
-	}
-	var trivy, java, gPath, gSHA string
-	if t, j := hasTrivy(module); t {
-		reg := trivyRegistry(module)
-		host, repoPath, _ := strings.Cut(reg, "/")
-		base := registryURL
-		if base == "" {
-			base = "https://" + host
-		}
-		prefix := ""
-		if repoPath != "" {
-			prefix = repoPath + "/"
-		}
-		if trivy, err = latestTrivyDigest(client, base, prefix+"trivy-db", "2"); err != nil {
-			return err
-		}
-		if j {
-			if java, err = latestTrivyDigest(client, base, prefix+"trivy-java-db", "1"); err != nil {
-				return err
+	out, err := rewriteWith(module,
+		func(body string) (string, string, error) {
+			reg := attrValue(body, "registry")
+			if reg == "" {
+				reg = defaultRegistry
 			}
-		}
-	}
-	if hasGrype(module) {
-		if gPath, gSHA, err = latestGrype(client, grypeURL); err != nil {
-			return err
-		}
-	}
-	out, err := rewrite(module, trivy, java, gPath, gSHA)
+			host, repoPath, _ := strings.Cut(reg, "/")
+			base := registryURL
+			if base == "" {
+				base = "https://" + host
+			}
+			prefix := ""
+			if repoPath != "" {
+				prefix = repoPath + "/"
+			}
+			trivy, err := latestTrivyDigest(client, base, prefix+"trivy-db", "2")
+			if err != nil {
+				return "", "", err
+			}
+			java := ""
+			if attrValue(body, "java_digest") != "" {
+				if java, err = latestTrivyDigest(client, base, prefix+"trivy-java-db", "1"); err != nil {
+					return "", "", err
+				}
+			}
+			return trivy, java, nil
+		},
+		func() (string, string, error) { return latestGrype(client, grypeURL) })
 	if err != nil {
 		return err
 	}
@@ -260,8 +245,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "invalid --grype-url:", err)
 		os.Exit(2)
 	}
+	ws := os.Getenv("BUILD_WORKSPACE_DIRECTORY")
+	if *module != "" && !filepath.IsAbs(*module) && ws != "" {
+		*module = filepath.Join(ws, *module)
+	}
 	if *module == "" {
-		ws := os.Getenv("BUILD_WORKSPACE_DIRECTORY")
 		if ws == "" {
 			fmt.Fprintln(os.Stderr, "vuln_db_update: pass --module FILE or run via `bazel run` (BUILD_WORKSPACE_DIRECTORY unset)")
 			os.Exit(2)
