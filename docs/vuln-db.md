@@ -149,5 +149,31 @@ vuln_db.trivy(
 )
 ```
 
-Grype archives have no Renovate datasource; bump `path` / `sha256` from `latest.json` with a
-scheduled job.
+Grype archives have no built-in Renovate datasource, but a `customDatasources` entry can read
+`latest.json` (`path` and `checksum`), paired with a second regex manager:
+
+```json5
+{
+  customDatasources: {
+    'grype-db': {
+      defaultRegistryUrlTemplate: 'https://grype.anchore.io/databases/v6/latest.json',
+      format: 'json',
+      transformTemplates: ['{"releases": [{"version": path, "newDigest": checksum}]}'],
+    },
+  },
+}
+```
+
+Alternatively, or for both databases at once, run the updater from a scheduled job:
+
+```sh
+bazel run @rules_k8s_cd//lib:vuln_db_update             # edits $BUILD_WORKSPACE_DIRECTORY/MODULE.bazel
+bazel run @rules_k8s_cd//lib:vuln_db_update -- --module path/to/MODULE.bazel
+```
+
+It rewrites only `digest` / `java_digest` in `vuln_db.trivy(...)` and `path` / `sha256` in
+`vuln_db.grype(...)` (keeping comments, the `sha256:` prefix form and everything else), looks
+digests up on the `registry` attribute of the trivy tag, and leaves `java_digest` alone when it is not set.
+
+How often to bump is up to the consuming repository: the schedule belongs to its Renovate or CI
+configuration, not to these rules.

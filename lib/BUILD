@@ -136,3 +136,9 @@ bzl_library(
         "@bazel_skylib//lib:dicts",
     ],
 )
+
+alias(
+    name = "vuln_db_update",
+    actual = "//go/vuln_db_update",
+    visibility = ["//visibility:public"],
+)
