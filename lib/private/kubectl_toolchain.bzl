@@ -8,6 +8,13 @@ load("//lib:repo_utils.bzl", "download_toolchain_binary")
 # https://dl.k8s.io/release/${version}/bin/linux/amd64/kubectl https://dl.k8s.io/release/${version}/bin/linux/amd64/kubectl.sha256
 
 _binaries = {
+    "1.37.4": {
+        "darwin_amd64": ("https://dl.k8s.io/release/v1.37.4/bin/darwin/amd64/kubectl", "c05ca5243893c412800aae8f5fbec76408775bc4df5bff20c0d174cc8a51f410"),
+        "darwin_arm64": ("https://dl.k8s.io/release/v1.37.4/bin/darwin/arm64/kubectl", "8d1fa50cc2f7d4bce004a0fd91c3e4d25cb4f8af4ba72c0ca2f6087c594b4e70"),
+        "linux_amd64": ("https://dl.k8s.io/release/v1.37.4/bin/linux/amd64/kubectl", "dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8"),
+        "linux_arm64": ("https://dl.k8s.io/release/v1.37.4/bin/linux/arm64/kubectl", "266da77a984d697e61062c7e37ddfee81b95804913ea7e564a9188a04784d871"),
+        "windows_amd64": ("https://dl.k8s.io/release/v1.37.4/bin/windows/amd64/kubectl.exe", "f167b827e2592ab050128d6d73c6d369fad6e6092b89c27ef1c48b923688acee"),
+    },
     "1.37.3": {
         "darwin_amd64": ("https://dl.k8s.io/release/v1.37.3/bin/darwin/amd64/kubectl", "82db1bc2b466e9f46ed36d609d8c10523a425664e6e648a666df252b9502fe9e"),
         "darwin_arm64": ("https://dl.k8s.io/release/v1.37.3/bin/darwin/arm64/kubectl", "7ac1234e7731e902e5ab2153e2ed29bbe7abddd7b0be5ffd94afb7df47da8f27"),
@@ -35,6 +42,13 @@ _binaries = {
         "linux_amd64": ("https://dl.k8s.io/release/v1.37.0/bin/linux/amd64/kubectl", "6129359f4e1f3848a5572ccb0b26cf28b8ca08cef38c95a765b2f64a2c961a2f"),
         "linux_arm64": ("https://dl.k8s.io/release/v1.37.0/bin/linux/arm64/kubectl", "922df28df248cc00a9e025f947704f1d1482de64ece54cfe57e61f19eaf1eef3"),
         "windows_amd64": ("https://dl.k8s.io/release/v1.37.0/bin/windows/amd64/kubectl.exe", "4721b614a67bb4932a0369e61f4a323d8c6ca00943d3a2ff14837c124da06f0e"),
+    },
+    "1.36.8": {
+        "darwin_amd64": ("https://dl.k8s.io/release/v1.36.8/bin/darwin/amd64/kubectl", "3266fe6a3af0e866d93ec3d81fe2d46b75469f673d03054911918f9f2e7623fd"),
+        "darwin_arm64": ("https://dl.k8s.io/release/v1.36.8/bin/darwin/arm64/kubectl", "b25a51b25b06b80e594916ed7eea9011db3847f10cd12e1c9bf7010084961fb8"),
+        "linux_amd64": ("https://dl.k8s.io/release/v1.36.8/bin/linux/amd64/kubectl", "ce77dd448bc306a1dee7b5913fa805b2dd1d6039340b8032b17be1b1c0c79f4d"),
+        "linux_arm64": ("https://dl.k8s.io/release/v1.36.8/bin/linux/arm64/kubectl", "3ad73beb978d0457a1f5368c79dd8bbc0b2205bce24ed74c7a14c305bb7b7beb"),
+        "windows_amd64": ("https://dl.k8s.io/release/v1.36.8/bin/windows/amd64/kubectl.exe", "e6674d529c08c2baa4dd92e37e4911f673d354c444e92337728b688e026632e5"),
     },
     "1.36.7": {
         "darwin_amd64": ("https://dl.k8s.io/release/v1.36.7/bin/darwin/amd64/kubectl", "ca582ece9c1156578698c903ea6c3da015da753b3206e1274cbaa2be86d1545b"),
@@ -84,6 +98,13 @@ _binaries = {
         "linux_amd64": ("https://dl.k8s.io/release/v1.36.1/bin/linux/amd64/kubectl", "629d3f410e09bf49b64ae7079f7f0bda1191efed311f7d37fdbab0ad5b0ec2b7"),
         "linux_arm64": ("https://dl.k8s.io/release/v1.36.1/bin/linux/arm64/kubectl", "59f7ee8e477fae658447607dc3c8790ac17a1b016c01c622c12070e969e2d4e7"),
         "windows_amd64": ("https://dl.k8s.io/release/v1.36.1/bin/windows/amd64/kubectl.exe", "538f4229eee91a17b34724da7daade7687393d6988e33b723c6c306572c13900"),
+    },
+    "1.35.12": {
+        "darwin_amd64": ("https://dl.k8s.io/release/v1.35.12/bin/darwin/amd64/kubectl", "b7df868e1fdc3decede81585420833708f79bc31b221c12eaafe30c8f80a9158"),
+        "darwin_arm64": ("https://dl.k8s.io/release/v1.35.12/bin/darwin/arm64/kubectl", "c280c3ea64814f06deba5c8ff4bb8e275d5ea0e58a31bf4c0225fc2e59ef23d1"),
+        "linux_amd64": ("https://dl.k8s.io/release/v1.35.12/bin/linux/amd64/kubectl", "8f92535a14b567adbda5b48f8192105ad42f53027d9b5f9edb869451809917e6"),
+        "linux_arm64": ("https://dl.k8s.io/release/v1.35.12/bin/linux/arm64/kubectl", "5b00a68918f73c03b370264504ba5d378b39493d3267130b69f29cab0e019569"),
+        "windows_amd64": ("https://dl.k8s.io/release/v1.35.12/bin/windows/amd64/kubectl.exe", "df17980a56974926afe33c0389438ec1a189c2e47ae88c94804173ee05ec1e90"),
     },
     "1.35.11": {
         "darwin_amd64": ("https://dl.k8s.io/release/v1.35.11/bin/darwin/amd64/kubectl", "528798e1517180416df80b800ba520c3a33077d9fb7ce8999b75cebd4fc8fd01"),
@@ -437,7 +458,7 @@ _binaries = {
     },
 }
 
-DEFAULT_KUBECTL_VERSION = "1.37.3"
+DEFAULT_KUBECTL_VERSION = "1.37.4"
 DEFAULT_KUBECTL_REPOSITORY = "kubectl"
 
 KUBECTL_PLATFORMS = {
