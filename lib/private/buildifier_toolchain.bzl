@@ -1,10 +1,10 @@
 load("//lib/private:toolchain_factory.bzl", "create_toolchain")
 
 _binaries = {
-    "darwin_amd64": ("https://github.com/bazelbuild/buildtools/releases/download/v10.2.0/buildifier-darwin-amd64", "9e78881e91266e3567ed6d590f6c19bb5cd8cfa7aa80c7e1b6e479264d1051b8"),
-    "darwin_arm64": ("https://github.com/bazelbuild/buildtools/releases/download/v10.2.0/buildifier-darwin-arm64", "d9c9c3a2826d1d8f592a9d463e62aed7f4dcacc5ab48e8de6be53c420b34b971"),
-    "linux_amd64": ("https://github.com/bazelbuild/buildtools/releases/download/v10.2.0/buildifier-linux-amd64", "470844069d710d0b7740e55007071c63e4d00be89a833dce5d1a91790e84dc28"),
-    "linux_arm64": ("https://github.com/bazelbuild/buildtools/releases/download/v10.2.0/buildifier-linux-arm64", "e33b41bdb36eca5dfa69647333f4f148272654b98cddcea12f38fac5ec0a00ff"),
+    "darwin_amd64": ("https://github.com/bazelbuild/buildtools/releases/download/v10.3.0/buildifier-darwin-amd64", "3a1d2225c7f7c98a0056b854b6bb7dd284d26dc100f49ccdbbc3a68365fcf38c"),
+    "darwin_arm64": ("https://github.com/bazelbuild/buildtools/releases/download/v10.3.0/buildifier-darwin-arm64", "acd6c073fe7fba522e01493d624bef9ce10fb9792fc49edf8447a8e17983b2ac"),
+    "linux_amd64": ("https://github.com/bazelbuild/buildtools/releases/download/v10.3.0/buildifier-linux-amd64", "5593d3228f4b1d81a43d6f9672dccd9c09bb760352e5c990250475f03f541e0a"),
+    "linux_arm64": ("https://github.com/bazelbuild/buildtools/releases/download/v10.3.0/buildifier-linux-arm64", "fd1aac1714bd0beb9a905b780151e305ec550f0acf2e039677015f06703dea25"),
 }
 
 DEFAULT_BUILDIFIER_REPOSITORY = "buildifier"
