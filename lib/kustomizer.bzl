@@ -12,7 +12,7 @@ def kustomize(name, data = [], out = "", dir = "", **kwargs):
         arguments = ["kustomize", "--load-restrictor", "LoadRestrictionsNone", native.package_name() + "/" + dir],
         data = data,
         out = out,
-        **kwargs
+        **kwargs,
     )
 
 # Generates a kustomize command for the given Kustomize resource and shows the output.
@@ -27,7 +27,7 @@ def kustomize_show(name, data = [], dir = "", **kwargs):
         name = name,
         arguments = ["kustomize", "--load-restrictor", "LoadRestrictionsNone", native.package_name() + ("/" + dir if dir else "")],
         data = data,
-        **kwargs
+        **kwargs,
     )
 
 # Generates a kustomize command for the given Kustomize resource and apply it.
@@ -50,7 +50,7 @@ def kustomize_apply(name, context = None, data = [], dir = "", **kwargs):
         name = name,
         arguments = args,
         data = data,
-        **kwargs
+        **kwargs,
     )
 
 def _prepend_header_impl(ctx):

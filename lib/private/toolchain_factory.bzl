@@ -56,7 +56,7 @@ def create_toolchain(name, binaries, platforms):
                 info_field: tool_info,
                 "template_variables": template_variables,
                 "default": default_info,
-            }
+            },
         )
 
         return [default_info, toolchain_info, template_variables]

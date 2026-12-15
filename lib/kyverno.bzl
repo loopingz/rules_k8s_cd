@@ -84,7 +84,7 @@ def kyverno_baseline(name, manifests, exceptions = [], **kwargs):
         policies = ["@rules_k8s_cd//lib/kyverno/policies:baseline"],
         manifests = manifests,
         exceptions = exceptions,
-        **kwargs
+        **kwargs,
     )
 
 def kyverno_restricted(name, manifests, exceptions = [], **kwargs):
@@ -103,7 +103,7 @@ def kyverno_restricted(name, manifests, exceptions = [], **kwargs):
         policies = ["@rules_k8s_cd//lib/kyverno/policies:restricted"],
         manifests = manifests,
         exceptions = exceptions,
-        **kwargs
+        **kwargs,
     )
 
 def kyverno_best_practices(name, manifests, exceptions = [], **kwargs):
@@ -122,5 +122,5 @@ def kyverno_best_practices(name, manifests, exceptions = [], **kwargs):
         policies = ["@rules_k8s_cd//lib/kyverno/policies:best-practices"],
         manifests = manifests,
         exceptions = exceptions,
-        **kwargs
+        **kwargs,
     )

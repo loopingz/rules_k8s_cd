@@ -237,5 +237,5 @@ def vuln_test(
         trivy_db = trivy_db,
         grype_db = grype_db,
         tags = tags,
-        **kwargs
+        **kwargs,
     )
