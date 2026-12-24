@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.1.1 (2026-12-23)
+
+### Bug Fixes
+
+- **deps:** update kubectl (#456) ([e6c9a53](https://github.com/loopingz/rules_k8s_cd/commit/e6c9a53368dddc37ad7ca26de7adc02b206a930b))
+- **deps:** update dependency grype to v0.124.0 (#458) ([92f6ea2](https://github.com/loopingz/rules_k8s_cd/commit/92f6ea250ef4737c6e5edf3b882edada2f1068b4))
+
+### Other
+
+- **deps:** update nginx docker digest to d7651a0 (#459) ([5a08bae](https://github.com/loopingz/rules_k8s_cd/commit/5a08bae9018528b5e24cbcd18a46e1c27162d3d5))
+- **deps:** update dependency package_metadata to v0.0.16 (#457) ([87989f7](https://github.com/loopingz/rules_k8s_cd/commit/87989f760a8ca07b1a7af3c7b12c92578e845fc5))
+- **deps:** update dependency bazel to v9.4.0 (#460) ([e307226](https://github.com/loopingz/rules_k8s_cd/commit/e30722658a5af6fc018e253e2cb4331e29851a54))
+
 ## 5.1.0 (2026-12-15)
 
 ### Features
