@@ -14,3 +14,13 @@ npm.npm_translate_lock(
 use_repo(npm, "npm-website")
 
 bazel_dep(name = "rules_k8s_cd", version = "3.0.0")
+
+oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
+oci.pull(
+    name = "static-web-server",
+    digest = "sha256:9816c7236b4ff2b591f0866870943efd56887803bf6fd4e7d7195790933b58d9",
+    image = "ghcr.io/static-web-server/static-web-server",
+    platforms = ["linux/amd64"],
+    tag = "2.44.4",
+)
+use_repo(oci, "static-web-server", "static-web-server_linux_amd64")

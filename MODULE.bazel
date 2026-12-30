@@ -39,14 +39,15 @@ register_toolchains(
 
 oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
 
-# Declare external images you need to pull, for example:
-oci.pull(
+# Scanned by the manual //lib/tests/vuln e2e tests: they need an image with OS packages. Not visible to other modules.
+oci_dev = use_extension("@rules_oci//oci:extensions.bzl", "oci", dev_dependency = True)
+oci_dev.pull(
     name = "nginx",
     digest = "sha256:d7651a0bea498cc758e97b83fd83bfd43971169f4a5ef8009ccda1cec48813e7",
     image = "docker.io/library/nginx",
     platforms = ["linux/amd64"],
 )
-use_repo(oci, "nginx", "nginx_linux_amd64", "oci_crane_toolchains")  # oci_crane_toolchains: referenced by string label in lib/oci.bzl, keep it despite `bazel mod tidy`
+use_repo(oci_dev, "nginx", "nginx_linux_amd64")
 
 # Pinned vulnerability DBs for the manual //lib/tests/vuln:nginx_pinned_e2e (see docs/vuln-db.md).
 vuln_db = use_extension("@rules_k8s_cd//lib:extensions.bzl", "vuln_db", dev_dependency = True)
