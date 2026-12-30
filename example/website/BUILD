@@ -16,12 +16,12 @@ filegroup(
 pkg_tar(
     name = "static_tar",
     srcs = [":website-src"],
-    package_dir = "/usr/share/nginx/html",
+    package_dir = "/public",
 )
 
 oci_image(
     name = "image",
-    base = "@nginx",
+    base = "@static-web-server",
     tars = [
         ":static_tar",
     ],
